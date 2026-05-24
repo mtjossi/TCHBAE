@@ -1,0 +1,11 @@
+.git/
+.DS_Store
+Thumbs.db
+*.crx
+*.pem
+*.zip
+node_modules/
+.env
+.agents/
+skills-lock.json
+opencode.json
