@@ -1,108 +1,233 @@
-const STORAGE_KEY = "tchbae_stats";
+let state = {
+  durationMins: 30,
+  customDuration: false,
+  attendees: [],
+};
 
-let currentDuration = 90;
-let lastIdx = -1;
-
-function getRandomItem(items) {
-  let idx;
-  do {
-    idx = Math.floor(Math.random() * items.length);
-  } while (idx === lastIdx && items.length > 1);
-  lastIdx = idx;
-  return items[idx];
+async function loadState() {
+  const result = await chrome.storage.local.get(['attendees', 'defaultDuration']);
+  if (result.attendees) state.attendees = result.attendees;
+  if (result.defaultDuration) state.durationMins = result.defaultDuration;
 }
 
-function pickEquivalent() {
-  const group = equivalents.find(g => g.label === durationLabel(currentDuration));
-  if (!group) return "Something incredible, probably.";
-  return getRandomItem(group.items);
+async function saveAttendees() {
+  await chrome.storage.local.set({ attendees: state.attendees });
 }
 
-function durationLabel(minutes) {
-  const map = { 15: "15 minutes", 30: "30 minutes", 45: "45 minutes", 60: "1 hour", 90: "1.5 hours" };
-  return map[minutes] || "1.5 hours";
+function getHourlyRate(a) {
+  if (a.rateType === 'daily') return a.rate / (a.hoursPerDay || 8);
+  return a.rate;
+}
+
+function calculateMeetingCost() {
+  const hours = state.durationMins / 60;
+  let total = 0;
+  const breakdown = [];
+  for (const a of state.attendees) {
+    const hourly = getHourlyRate(a);
+    const cost = hourly * hours;
+    total += cost;
+    breakdown.push({ name: a.name, hourly, cost });
+  }
+  return { total, breakdown };
+}
+
+function getEquivalents(totalCost) {
+  return findClosestEquivalents(totalCost);
+}
+
+function renderAttendees() {
+  const list = document.getElementById('attendee-list');
+  list.innerHTML = '';
+
+  state.attendees.forEach((a, idx) => {
+    const row = document.createElement('div');
+    row.className = 'attendee-row';
+    row.innerHTML = `
+      <input type="text" class="attendee-name" value="${a.name}"
+             placeholder="Name" data-index="${idx}">
+      <input type="number" class="attendee-rate" value="${a.rate}"
+             placeholder="Rate" data-index="${idx}" min="0">
+      <select class="attendee-rate-type" data-index="${idx}">
+        <option value="hourly" ${a.rateType === 'hourly' ? 'selected' : ''}>/hr</option>
+        <option value="daily" ${a.rateType === 'daily' ? 'selected' : ''}>/day</option>
+      </select>
+      <button class="btn-remove" data-index="${idx}">&times;</button>
+    `;
+    list.appendChild(row);
+  });
+
+  list.querySelectorAll('.attendee-name, .attendee-rate, .attendee-rate-type').forEach(el =>
+    el.addEventListener('change', updateAttendee)
+  );
+  list.querySelectorAll('.btn-remove').forEach(el =>
+    el.addEventListener('click', removeAttendee)
+  );
 }
 
 function renderResult() {
-  const text = pickEquivalent();
-  const el = document.getElementById("result-text");
-  el.textContent = text;
-  el.classList.remove("fade-in");
-  void el.offsetWidth;
-  el.classList.add("fade-in");
+  const panel = document.getElementById('result-panel');
+  const hasAttendees = state.attendees.length > 0 &&
+    state.attendees.some(a => a.name && a.rate > 0);
+
+  if (!hasAttendees) {
+    panel.classList.add('hidden');
+    return;
+  }
+
+  panel.classList.remove('hidden');
+  const { total } = calculateMeetingCost();
+  document.getElementById('total-cost').textContent =
+    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(total);
+
+  const eqs = getEquivalents(total);
+  document.getElementById('equivalents').innerHTML = eqs.map(e => `<div class="eq-item">${e}</div>`).join('');
 }
 
-function setActiveDuration(minutes) {
-  currentDuration = minutes;
-  document.querySelectorAll(".duration-btn").forEach(btn => {
-    btn.classList.toggle("active", Number(btn.dataset.minutes) === minutes);
-  });
-  lastIdx = -1;
+function renderAll() {
+  renderAttendees();
+  renderResult();
+  updateDurationPills();
+}
+
+function updateAttendee(e) {
+  const idx = parseInt(e.target.dataset.index);
+  const field = e.target.classList.contains('attendee-name') ? 'name' :
+                e.target.classList.contains('attendee-rate') ? 'rate' : 'rateType';
+  const value = field === 'rate' ? (parseFloat(e.target.value) || 0) : e.target.value;
+  state.attendees[idx][field] = value;
+  saveAttendees();
   renderResult();
 }
 
-async function loadStats() {
-  const data = await chrome.storage.local.get(STORAGE_KEY);
-  return data[STORAGE_KEY] || { rerolls: 0, complaints: 0 };
+function removeAttendee(e) {
+  const idx = parseInt(e.target.dataset.index);
+  state.attendees.splice(idx, 1);
+  saveAttendees();
+  renderAll();
 }
 
-async function saveStats(stats) {
-  await chrome.storage.local.set({ [STORAGE_KEY]: stats });
-}
-
-async function incrementReroll() {
-  const stats = await loadStats();
-  stats.rerolls += 1;
-  await saveStats(stats);
-  renderStats(stats);
-}
-
-async function incrementComplaint() {
-  const stats = await loadStats();
-  stats.complaints += 1;
-  await saveStats(stats);
-  renderStats(stats);
-}
-
-function renderStats(stats) {
-  document.getElementById("stats").textContent =
-    `${stats.rerolls} re-rolls · ${stats.complaints} loud complaints`;
-}
-
-function showComplainOverlay() {
-  const overlay = document.createElement("div");
-  overlay.className = "complain-overlay";
-  overlay.innerHTML = `
-    <h2>📢</h2>
-    <p>THIS COULD HAVE BEEN AN EMAIL!!!</p>
-    <button id="dismiss-complain">Okay, I feel better</button>
-  `;
-  document.body.appendChild(overlay);
-
-  overlay.querySelector("#dismiss-complain").addEventListener("click", () => {
-    overlay.remove();
+function addAttendee() {
+  state.attendees.push({
+    id: Date.now(),
+    name: '',
+    rate: 150,
+    rateType: 'hourly',
+    hoursPerDay: 8,
   });
+  saveAttendees();
+  renderAll();
 }
 
-document.addEventListener("DOMContentLoaded", async () => {
+function setDuration(mins) {
+  state.durationMins = mins;
+  state.customDuration = false;
+  const input = document.getElementById('custom-mins');
+  input.value = '';
+  input.classList.add('hidden');
+  chrome.storage.local.set({ defaultDuration: mins });
   renderResult();
+  updateDurationPills();
+}
 
-  const stats = await loadStats();
-  renderStats(stats);
-
-  document.querySelectorAll(".duration-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      setActiveDuration(Number(btn.dataset.minutes));
-    });
+function updateDurationPills() {
+  document.querySelectorAll('.pill[data-mins]').forEach(p => {
+    const mins = parseInt(p.dataset.mins);
+    p.classList.toggle('active', mins === state.durationMins && !state.customDuration);
   });
+}
 
-  document.getElementById("reroll-btn").addEventListener("click", () => {
+function enableCustom() {
+  const input = document.getElementById('custom-mins');
+  input.classList.remove('hidden');
+  input.value = state.durationMins;
+  input.focus();
+  input.select();
+  state.customDuration = true;
+  updateDurationPills();
+  document.querySelectorAll('.pill[data-mins]').forEach(p => p.classList.remove('active'));
+}
+
+function generateInvoice() {
+  const { total, breakdown } = calculateMeetingCost();
+  const eqs = getEquivalents(total);
+  const invNum = `TCHBAE-${new Date().getFullYear()}${String(Math.floor(Math.random() * 9999)).padStart(4, '0')}`;
+
+  const fmt = (n) => '$' + n.toFixed(2);
+  const line = '─'.repeat(36);
+
+  const lines = [];
+  lines.push('');
+  lines.push('  THIS COULD HAVE BEEN AN EMAIL, INC.');
+  lines.push(`  Meeting Invoice #${invNum}`);
+  lines.push('');
+  lines.push(`  Duration:   ${state.durationMins} min`);
+  lines.push(`  Attendees:  ${state.attendees.length}`);
+  lines.push('');
+  lines.push('  ' + line);
+
+  const maxName = Math.max(...breakdown.map(b => b.name.length), 14);
+  for (const b of breakdown) {
+    const name = (b.name || 'Anonymous').padEnd(maxName);
+    lines.push(`  ${name}    ${fmt(b.cost).padStart(10)}`);
+  }
+
+  lines.push('  ' + line);
+  lines.push(`  SUBTOTAL                ${fmt(total).padStart(10)}`);
+  lines.push(`  Dignity surcharge       $0.00`);
+  lines.push('  ' + line);
+  lines.push(`  TOTAL DUE               ${fmt(total).padStart(10)}`);
+  lines.push('');
+  lines.push('  What this could have bought:');
+  for (const eq of eqs) {
+    lines.push(`  ${eq}`);
+  }
+  lines.push('');
+  lines.push('  Memo:   This could have been an email.');
+  lines.push('  Status: Paid in regret.');
+  lines.push('');
+
+  return lines.join('\n');
+}
+
+function showToast(text) {
+  const existing = document.querySelector('.status-toast');
+  if (existing) existing.remove();
+  const toast = document.createElement('div');
+  toast.className = 'status-toast';
+  toast.textContent = text;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 2000);
+}
+
+async function copyInvoice() {
+  try {
+    await navigator.clipboard.writeText(generateInvoice());
+    showToast('Invoice copied!');
+  } catch {
+    showToast('Copy failed');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadState();
+
+  document.querySelectorAll('.pill[data-mins]').forEach(p => {
+    p.addEventListener('click', () => setDuration(parseInt(p.dataset.mins)));
+  });
+  document.getElementById('custom-duration').addEventListener('click', enableCustom);
+
+  document.getElementById('add-attendee').addEventListener('click', addAttendee);
+  document.getElementById('copy-invoice').addEventListener('click', copyInvoice);
+
+  document.getElementById('custom-mins').addEventListener('input', () => {
+    const val = parseInt(document.getElementById('custom-mins').value) || 1;
+    state.durationMins = val;
+    state.customDuration = true;
     renderResult();
-    incrementReroll();
+    updateDurationPills();
   });
 
-  document.getElementById("complain-btn").addEventListener("click", () => {
-    showComplainOverlay();
-    incrementComplaint();
-  });
+  updateDurationPills();
+  renderAll();
 });

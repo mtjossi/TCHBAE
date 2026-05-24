@@ -1,42 +1,58 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>This Could Have Been an Email</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <div class="container">
+
+    <!-- Header -->
     <header>
-      <h1>📬 This Could Have Been an Email</h1>
-      <p class="subtitle">What you could have done instead of that meeting.</p>
+      <h1 class="logo">TCHBAE</h1>
+      <p class="tagline">This Could Have Been An Email</p>
     </header>
 
-    <main>
-      <div id="duration-picker">
-        <button class="duration-btn" data-minutes="15">15m</button>
-        <button class="duration-btn" data-minutes="30">30m</button>
-        <button class="duration-btn" data-minutes="45">45m</button>
-        <button class="duration-btn" data-minutes="60">1hr</button>
-        <button class="duration-btn active" data-minutes="90">1.5hr</button>
+    <!-- Duration -->
+    <section class="card">
+      <label class="label">MEETING DURATION</label>
+      <div class="duration-pills">
+        <button class="pill active" data-mins="15">15m</button>
+        <button class="pill" data-mins="30">30m</button>
+        <button class="pill" data-mins="45">45m</button>
+        <button class="pill" data-mins="60">60m</button>
+        <button class="pill custom" id="custom-duration">Custom</button>
       </div>
+      <input type="number" id="custom-mins" class="hidden" placeholder="Minutes" min="1">
+    </section>
 
-      <div id="result-card">
-        <div id="result-text"></div>
+    <!-- Attendees -->
+    <section class="card">
+      <label class="label">ATTENDEES</label>
+      <div id="attendee-list">
+        <!-- Dynamically populated -->
       </div>
+      <button id="add-attendee" class="btn-secondary">+ Add Attendee</button>
+    </section>
 
-      <div class="actions">
-        <button id="reroll-btn" class="btn-primary">🔄 Another thing</button>
-        <button id="complain-btn" class="btn-secondary">📢 Complain loudly</button>
+    <!-- Result -->
+    <section class="card result-card hidden" id="result-panel">
+      <div class="result-main">
+        <span class="result-label">ESTIMATED MEETING COST</span>
+        <span class="result-amount" id="total-cost">$0.00</span>
       </div>
-    </main>
+      <div class="equivalents" id="equivalents">
+        <!-- Dynamically populated -->
+      </div>
+      <button id="copy-invoice" class="btn-primary">📋 Copy as Invoice</button>
+    </section>
 
-    <footer>
-      <div id="stats"></div>
+    <!-- Pro tease -->
+    <footer class="pro-banner">
+      <span>🔒 PRO</span> Weekly dashboard · CSV export · Calendar view · $5/mo
     </footer>
-  </div>
 
+  </div>
   <script src="equivalents.js"></script>
   <script src="popup.js"></script>
 </body>
