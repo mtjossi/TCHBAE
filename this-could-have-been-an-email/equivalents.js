@@ -94,7 +94,6 @@ const EQUIVALENTS = {
     { cost: 7, text: 'a month of Notion Plus' },
     { cost: 10, text: 'a month of Discord Nitro (animated avatar, wow)' },
     { cost: 12, text: 'a month of GitHub Copilot' },
-    { cost: 13, text: 'a month of Disney+ (with ads, you peasant)' },
     { cost: 15, text: 'a month of HBO Max (and still nothing to watch)' },
     { cost: 18, text: 'a month of YouTube Premium (skip the VPN ads)' },
     { cost: 20, text: 'a month of ChatGPT Plus' },
