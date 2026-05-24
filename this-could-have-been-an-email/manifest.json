@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "This Could Have Been An Email",
+  "version": "1.0.0",
+  "description": "Calculate the real cost of meetings. For when you need receipts.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "TCHBAE",
+    "default_icon": {
+      "128": "icon.png"
+    }
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "permissions": ["storage"]
+}
